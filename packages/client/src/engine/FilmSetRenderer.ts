@@ -836,8 +836,10 @@ export class FilmSetRenderer {
   prepareAmbush(renderer: THREE.WebGLRenderer, camera: THREE.Camera, journey: FilmJourney | undefined,
     body: (id: string) => THREE.Group | undefined, hero: (id: string) => THREE.Group | undefined, sourceLights?: LightCulling, resume = false): void {
     const atOracle = this.current?.id === 'film_oracle_home', phase = journey?.oracle?.departure?.phase;
-    if ((!atOracle && !resume) || journey?.scene !== 'm1_oracle' || journey.visiting
-      || !phase || !['talking', 'bite_ready', 'biting', 'leaving', 'done'].includes(phase)) {
+    const oracleFarewell = (atOracle || resume) && journey?.scene === 'm1_oracle'
+      && phase && ['talking', 'bite_ready', 'biting', 'leaving', 'done'].includes(phase);
+    const savedAmbush = resume && journey?.scene === 'm1_dejavu';
+    if (!journey || journey.visiting || !oracleFarewell && !savedAmbush) {
       this.cancelAmbushPreparation(); return;
     }
     if (!this.preparedAmbush) {
@@ -848,7 +850,7 @@ export class FilmSetRenderer {
     if (!prepared.renderer.prepareStep() || !renderer.extensions.has('KHR_parallel_shader_compile')) return;
     if (!prepared.colors || prepared.gpu !== renderer.properties) {
       this.releaseEntryPreparation(prepared);
-      prepared.renderer.update({ ...journey, scene: 'm1_dejavu', step: 0 }, [], 0);
+      prepared.renderer.update(savedAmbush ? journey : { ...journey, scene: 'm1_dejavu', step: 0 }, [], 0);
       prepared.colors = { ...this.colorPreparation(prepared.root, [], { includeBasic: true, playerView: resume }), actors: new Set() };
       let points = 0; prepared.colors.scene.traverseVisible(object => { if (object instanceof THREE.PointLight) points++; });
       for (; points < AMBUSH_POINT_SLOTS; points++) prepared.colors.scene.add(new THREE.PointLight(0xffffff, 0, 1));

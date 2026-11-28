@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import * as THREE from 'three';
-import { FILM_SETS, type FilmJourney, type SandboxState } from '@auto_matrix/shared';
+import { FILM_SETS, newAmbushEscape, type FilmJourney, type SandboxState } from '@auto_matrix/shared';
 import { FilmSetRenderer } from '../packages/client/src/engine/FilmSetRenderer.js';
 import { WorldState } from '../packages/server/src/world/WorldState.js';
 import { AgentManager } from '../packages/server/src/agents/AgentManager.js';
@@ -118,6 +118,30 @@ test('an exit save prepares the old building before Neo takes control and keeps 
   assert.equal(h.rooms.size, 1);
   assert.equal(room.parent?.type, 'Scene');
   assert.equal(h.film.root.getObjectByName('mouse-room-door'), undefined);
+});
+
+for (const phase of ['descending', 'failed'] as const) test(`a saved old-building ${phase} checkpoint prepares offstage and reuses its room on entry`, t => {
+  const h = fixture(t);
+  Object.assign(h.film, { current: undefined, currentScene: undefined });
+  Object.assign(h.journey, { scene: 'm1_dejavu', step: 1, ambush: { elapsed: 14.8 },
+    ambushEscape: { ...newAmbushEscape(), phase, mouseDead: true, attempts: 9 } });
+  delete h.journey.oracle;
+  const saved = structuredClone(h.journey);
+  h.ready(); h.drain(true);
+  assert.equal(h.rooms.size, 1, 'reading a saved retreat must prepare its building before possession');
+  const room = [...h.rooms][0], door = room.getObjectByName('mouse-room-door')!;
+  const mesh = door.getObjectByProperty('isMesh', true) as THREE.Mesh;
+  let disposed = 0; mesh.geometry.addEventListener('dispose', () => disposed++);
+  assert.equal(room.parent?.type, 'Scene');
+  assert.equal(h.film.root.getObjectByName('mouse-room-door'), undefined);
+  const world = new WorldState(); new AgentManager(world).initializeAllAgents(); const neo = world.agents.get('neo')!;
+  Object.assign(neo, { position: { x: 5379.142688211996, y: -6.4, z: 4768.545716889458 }, currentLocation: 'film_ambush_house', isInMatrix: true,
+    health: phase === 'failed' ? 0 : 100, status: phase === 'failed' ? 'dead' : 'alive' });
+  const actor = structuredClone(neo);
+  h.film.update(neo, { structures: [], neoLife: { journey: h.journey } } as unknown as SandboxState, 0);
+  assert.equal(h.film.root.getObjectByName('mouse-room-door'), door, 'the native entry must reuse its prepared geometry');
+  assert.equal(disposed, 0); assert.deepEqual(h.journey, saved); assert.deepEqual(neo, actor);
+  h.film.update(undefined, undefined, 0); assert.equal(disposed, 1);
 });
 
 test('a large old-building companion map uploads in bounded strips during shader linking', t => {

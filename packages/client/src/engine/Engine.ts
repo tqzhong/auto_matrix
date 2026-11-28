@@ -379,7 +379,7 @@ export class Engine {
     this.filmSets.prepareAwakeningHandoff(this.renderer, this.camera, player?.id === meeting?.actor || resumeArmoury ? meeting : undefined,
       id => this.agentRenderer.getAgentHero(id) ?? this.agentRenderer.getAgentDetail(id), this.lightingSystem.directionalLight, this.lightCulling,
       { resumeArmoury, armouryShadow: this.agentRenderer.getAgentShadow('trinity') });
-    const resumeAmbush = onLanding && meeting?.scene === 'm1_oracle';
+    const resumeAmbush = onLanding && (meeting?.scene === 'm1_oracle' || meeting?.scene === 'm1_dejavu');
     this.filmSets.prepareAmbush(this.renderer, this.camera, player?.id === meeting?.actor || resumeAmbush ? meeting : undefined,
       id => this.agentRenderer.getAgentBody(id), id => this.agentRenderer.getAgentHero(id), this.lightCulling, resumeAmbush);
     this.filmSets.prepareBasement(this.renderer, this.camera, this.lightCulling, player?.id === meeting?.actor ? meeting : undefined,
