@@ -80,6 +80,32 @@ test('Trinity grips the moving catch-basin handles on her actual skeleton',async
   }
 });
 
+for(const [mode,delta,speed,hatches] of [['paused',0,0,[.23,1]],['moving',.1,1,[.8]]] as const) {
+  test(`the ${mode} catch-basin companion keeps her delivered palms on the saved handles`,async t=>{
+    const h=await models(t),center=FILM_SETS.film_ambush_house.center;
+    for(const hatch of hatches) {
+      const root=basementLifterRoot(hatch),basement:BasementGesture={role:'trinity',phase:hatch===1?'hatch_ready':'lifting',elapsed:BASEMENT.liftSeconds*hatch,hatch};
+      const actor:AgentState={...h.world.agents.get('trinity')!,currentLocation:'film_ambush_house',isInMatrix:true,
+        position:{x:center.x+root.x,y:center.y+root.y,z:center.z+root.z},rotation:root.yaw,
+        velocity:{x:0,y:0,z:speed?.6:0},currentAction:{type:'idle',parameters:{resolved:true,basement},startedAt:0,duration:1e9,progress:0}};
+      const renderer=new AgentRenderer(new THREE.Scene()),camera=new THREE.PerspectiveCamera(57,16/9,.5,5000);
+      t.after(()=>renderer.dispose());renderer.setPlayer('neo');renderer.updateAgent('trinity',actor);await new Promise(resolve=>setImmediate(resolve));
+      camera.position.set(actor.position.x+4,actor.position.y+3,actor.position.z-7);camera.lookAt(actor.position.x,actor.position.y+1,actor.position.z);camera.updateMatrixWorld(true);
+      for(const frameDelta of [delta,1/30,1/30]) {
+        renderer.update(frameDelta,camera,speed);
+        const body=renderer.getAgentBody('trinity')!;body.updateWorldMatrix(true,true);
+        const skin=body.getObjectByName('Anatomical_head_and_hands') as THREE.SkinnedMesh;assert.ok(skin?.isSkinnedMesh,'the companion must use her delivered skin');
+        for(const [i,side] of ['R','L'].entries()) {
+          const target=basementHatchPoint(hatch,i),point=new THREE.Vector3(center.x+target.x,center.y-1+target.y,center.z+target.z);
+          const wrist=skin.skeleton.bones.find(bone=>bone.name===`wrist_${side}`)!;
+          const palm=wrist.localToWorld(new THREE.Vector3(0,-.19,.035));
+          assert.ok(palm.distanceTo(point)<.16,`${mode}/${hatch}/${side} companion palm misses handle by ${palm.distanceTo(point)}; body yaw ${body.rotation.y}`);
+        }
+      }
+    }
+  });
+}
+
 test('Neo keeps both hands and shoes on the physical lower stack throughout the basement descent',async t=>{
   const h=await models(t),rig=h.characters.create(h.world.agents.get('neo')!);await new Promise(resolve=>setImmediate(resolve));
   assert.ok(rig.hero);const center=FILM_SETS.film_ambush_house.center,pipeX=-15.5,pipeZ=WETWALL_SHAFT.pipeZ,pipeRadius=.25;
