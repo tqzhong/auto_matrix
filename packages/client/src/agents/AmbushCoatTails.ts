@@ -20,6 +20,8 @@ export class AmbushCoatTails {
   private supports: Float64Array;
   private low: Float64Array;
   private high: Float64Array;
+  private lastPose: number[] = [];
+  private poseValid = false;
   private inner: InnerSurface[];
   private waist: InnerSurface;
   private seam: AmbushCoatSeam;
@@ -179,9 +181,29 @@ export class AmbushCoatTails {
       for (let k = 0; k < this.supports.length; k++) this.supports[k] = Math.max(this.supports[k], x * this.normals[k * 2] + z * this.normals[k * 2 + 1] + clearance);
     }
   }
-
+  private poseChanged(motion: MotionState, coat: number): boolean {
+    let offset = 0, changed = !this.poseValid;
+    const check = (value: number) => { changed ||= this.lastPose[offset] !== value; this.lastPose[offset++] = value; };
+    check(motion.time); check(motion.phase); check(coat); check(motion.ambushCrouch ?? 0); check(Number(motion.wasGrounded));
+    for (const bone of this.rig.bones.values()) for (const value of bone.matrixWorld.elements) check(value);
+    for (const { mesh } of this.inner) {
+      check(mesh.geometry.id);
+      for (const name of ['position', 'skinIndex', 'skinWeight']) check((mesh.geometry.attributes[name] as THREE.BufferAttribute).version);
+      for (const matrix of [mesh.matrixWorld, mesh.bindMatrix, mesh.bindMatrixInverse]) for (const value of matrix.elements) check(value);
+      for (const value of mesh.morphTargetInfluences ?? []) check(value);
+    }
+    for (const { mesh } of this.panels) {
+      check(mesh.geometry.id); check(mesh.position.x); check(mesh.position.y); check(mesh.position.z);
+    }
+    return changed;
+  }
 
   update(motion: MotionState, coat: number): void {
+    // The regular coat already reuses held poses. These tails also have a
+    // deterministic saved wind clock; their output may subsequently be clamped
+    // to a stair tread by HeroModels, so compare inputs rather than that buffer.
+    if (!this.poseChanged(motion, coat)) return;
+    this.poseValid = false;
     const pelvis = this.rig.bones.get('pelvis')!;
     this.inverse.copy(pelvis.matrixWorld).invert();
     const floor = this.rig.root.getWorldPosition(this.point).y + .025;
@@ -332,8 +354,9 @@ export class AmbushCoatTails {
     }
 
     this.seam.update(this.panels);
+    this.poseValid = true;
   }
 
-  setEnabled(enabled: boolean): void { this.seam.setEnabled(enabled); }
+  setEnabled(enabled: boolean): void { if (!enabled) this.poseValid = false; this.seam.setEnabled(enabled); }
   dispose(): void { this.seam.dispose(); }
 }

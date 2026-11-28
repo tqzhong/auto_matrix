@@ -74,6 +74,7 @@ export class AmbushSleeveBend {
   private parts: Part[];
   private frames: { matrix: THREE.Matrix4; rotation: THREE.Quaternion }[];
   private skins: Skin[];
+  private lastPose: number[] = [];
   private inverse = new THREE.Matrix4();
   private skin = new THREE.Matrix4();
   private linear = new THREE.Matrix3();
@@ -167,15 +168,30 @@ export class AmbushSleeveBend {
     a.position.needsUpdate = a.normal.needsUpdate = true; part.active = false;
   }
 
+  private poseChanged(): boolean {
+    let offset = 0, changed = false;
+    const check = (value: number) => { changed ||= this.lastPose[offset] !== value; this.lastPose[offset++] = value; };
+    for (const bone of this.coat.skeleton.bones) for (const value of bone.matrixWorld.elements) check(value);
+    for (const { mesh } of this.parts) {
+      check(mesh.geometry.id);
+      for (const name of ['position', 'normal', 'skinIndex', 'skinWeight']) check((mesh.geometry.attributes[name] as THREE.BufferAttribute).version);
+      for (const matrix of [mesh.matrixWorld, mesh.bindMatrix, mesh.bindMatrixInverse]) for (const value of matrix.elements) check(value);
+      for (const value of mesh.morphTargetInfluences ?? []) check(value);
+    }
+    return changed;
+  }
+
   update(enabled: boolean): void {
-    if (!enabled) { for (const part of this.parts) this.restore(part); return; }
-    this.rig.root.updateMatrixWorld(true); this.inverse.copy(this.coat.matrixWorld).invert();
+    if (!enabled) { for (const part of this.parts) this.restore(part); this.lastPose.length = 0; return; }
+    this.rig.root.updateMatrixWorld(true);
+    if (!this.poseChanged()) return;
+    this.inverse.copy(this.coat.matrixWorld).invert();
     for (const arm of this.arms) {
       this.shoulder.setFromMatrixPosition(arm.shoulder.matrixWorld).applyMatrix4(this.inverse);
       this.elbow.setFromMatrixPosition(arm.elbow.matrixWorld).applyMatrix4(this.inverse); this.wrist.setFromMatrixPosition(arm.wrist.matrixWorld).applyMatrix4(this.inverse);
       arm.posed.set(this.shoulder, this.elbow, this.wrist); arm.amount = THREE.MathUtils.smootherstep(arm.posed.angle, .35, 1.1);
     }
-    if (!this.arms.some(arm => arm.amount > 0)) { for (const part of this.parts) this.restore(part); return; }
+    if (!this.arms.some(arm => arm.amount > 0)) { for (const part of this.parts) this.restore(part); this.poseChanged(); return; }
     const skeleton = this.coat.skeleton;
     this.frames.forEach((frame, id) => {
       frame.matrix.copy(this.coat.bindMatrixInverse).multiply(skeleton.bones[id].matrixWorld).multiply(skeleton.boneInverses[id]).multiply(this.coat.bindMatrix);
@@ -213,6 +229,9 @@ export class AmbushSleeveBend {
       part.active = true; if (!changed) continue;
       a.position.needsUpdate = true; this.normals(part);
     }
+    // Record our own buffer writes too; held poses retain the exact corrected
+    // surface without repeating its per-vertex skinning and normal work.
+    this.poseChanged();
   }
 
   private normals(part: Part): void {
