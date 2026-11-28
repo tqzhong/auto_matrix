@@ -75,6 +75,65 @@ test('retry during the alarm preserves its saved clock and cannot skip Mouse bei
   h.frame(20); assert.equal(h.state().ambushEscape!.phase, 'descending');
 });
 
+test('bullet time slows the saved ambush alarm while Neo and the skill use ordinary active seconds', () => {
+  const normal = setup(), slow = setup(); cat(normal); cat(slow);
+  slow.state().completed.push('m1_dojo'); slow.players.act('escape-player', 'ability', slow.tick());
+  assert.equal(slow.players.timeScale(), .25, 'the regression must activate the real unlocked skill');
+  const before = normal.state().ambushEscape!.elapsed, start = { ...normal.actor.position };
+  assert.equal(slow.state().ambushEscape!.elapsed, before); assert.deepEqual(slow.actor.position, start);
+  for (let i = 0; i < 5; i++) { normal.move(-1, 0, true); slow.move(-1, 0, true); }
+  const elapsed = slow.state().ambushEscape!.elapsed;
+  assert.ok(Math.abs(elapsed - before - (normal.state().ambushEscape!.elapsed - before) * .25) < 1e-8,
+    'the saved alarm and Mouse shot beats must follow the same quarter-speed world as the simulation');
+  assert.ok(distance(normal.actor.position, start) > 1, 'Neo must actually walk during the comparison');
+  assert.deepEqual(slow.actor.position, normal.actor.position, 'Neo keeps normal movement speed during bullet time');
+  assert.ok(Math.abs(slow.actor.activeEffects[0].remainingSeconds! - 3.5) < 1e-8, 'the four-second skill is not itself stretched to sixteen seconds');
+  const frozen = structuredClone({ escape: slow.state().ambushEscape, effect: slow.actor.activeEffects, position: slow.actor.position });
+  slow.frame(20, false);
+  assert.deepEqual({ escape: slow.state().ambushEscape, effect: slow.actor.activeEffects, position: slow.actor.position }, frozen);
+  slow.move(0, 0); slow.frame(35); assert.equal(slow.players.timeScale(), 1);
+  const resumed = slow.state().ambushEscape!.elapsed; slow.frame();
+  assert.ok(Math.abs(slow.state().ambushEscape!.elapsed - resumed - .1) < 1e-8, 'ordinary world timing returns after the skill expires');
+});
+
+test('bullet time slows the actual stair pursuers instead of only the simulation tick rate', () => {
+  const normal = setup(), slow = setup();
+  for (const h of [normal, slow]) { cat(h); h.frame(65); }
+  slow.state().completed.push('m1_dojo'); slow.players.act('escape-player', 'ability', slow.tick());
+  assert.equal(slow.players.timeScale(), .25);
+  const before = normal.state().ambushEscape!.pursuers.map(pursuer => pursuer.progress);
+  assert.deepEqual(slow.state().ambushEscape!.pursuers.map(pursuer => pursuer.progress), before);
+  normal.frame(); slow.frame();
+  for (let i = 0; i < before.length; i++) {
+    const ordinary = normal.state().ambushEscape!.pursuers[i].progress - before[i];
+    const slowed = slow.state().ambushEscape!.pursuers[i].progress - before[i];
+    assert.ok(Math.abs(ordinary - AMBUSH_ESCAPE.speed * .1) < 1e-8, 'the unobstructed pursuer must actually advance');
+    assert.ok(Math.abs(slowed - ordinary * .25) < 1e-8, 'a scripted pursuer must use quarter-speed world seconds');
+  }
+});
+
+test('bullet time slows a real crew cutoff without disabling capture or changing the floor checkpoint', () => {
+  const normal = setup(), slow = setup();
+  for (const h of [normal, slow]) {
+    cat(h); h.frame(65);
+    for (const [x, y, z] of descent.slice(0, 8)) h.walk(x, y, z);
+    assert.equal(h.state().ambushEscape!.checkpoint.floor, 11);
+  }
+  for (let i = 0; i < 800 && normal.state().ambushEscape!.caught === 0; i++) { normal.frame(); slow.frame(); }
+  const caught = normal.state().ambushEscape!.caught;
+  assert.ok(caught > 0 && caught < .4, 'capture must actually begin at physical body contact');
+  assert.equal(slow.state().ambushEscape!.caught, caught);
+  slow.state().completed.push('m1_dojo'); slow.players.act('escape-player', 'ability', slow.tick());
+  assert.equal(slow.players.timeScale(), .25);
+  normal.frame(); slow.frame();
+  assert.ok(Math.abs(normal.state().ambushEscape!.caught - caught - .1) < 1e-8);
+  assert.ok(Math.abs(slow.state().ambushEscape!.caught - caught - .025) < 1e-8, 'cutoff follows world seconds rather than the unaffected player clock');
+  for (let i = 0; i < 50 && slow.actor.status === 'alive'; i++) slow.frame();
+  assert.equal(slow.actor.status, 'dead', 'the skill delays capture; it cannot disable a real failure');
+  assert.equal(slow.state().ambushEscape!.checkpoint.floor, 11);
+  assert.equal(slow.world.agents.get('mouse')!.status, 'dead');
+});
+
 test('reconnecting a fallen Neo in the late alarm keeps Mouse dead and resumes the saved event', () => {
   const h = setup(); cat(h); h.frame(48);
   const elapsed = h.state().ambushEscape!.elapsed;

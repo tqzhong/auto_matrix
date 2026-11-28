@@ -463,7 +463,8 @@ export class PlayerController {
   step(dt: number, running: boolean, tick: number, now = Date.now()): void {
     this.running = running;
     dt = Math.min(dt, .1);
-    this.sandbox?.traffic.frame(running ? dt * this.timeScale() : 0);
+    const worldDt = running ? dt * this.timeScale() : 0;
+    this.sandbox?.traffic.frame(worldDt);
     if (running) for (const agent of this.world.agents.values()) {
       for (const id of Object.keys(agent.combatCooldowns ?? {})) agent.combatCooldowns![id] = Math.max(0, agent.combatCooldowns![id] - dt);
       agent.activeEffects = agent.activeEffects.filter(effect => {
@@ -865,8 +866,8 @@ export class PlayerController {
       this.sandbox?.life.film.dockBriefing.frame(agent, 0, tick);
       this.sandbox?.life.film.templeDefense.frame(agent, 0, tick);
       this.sandbox?.life.film.oracleFrame(agent, input.focus === true, dt, tick);
-      this.sandbox?.life.film.ambushFrame(agent, dt, tick);
-      this.sandbox?.life.film.ambushEscapeFrame(agent, dt, tick);
+      this.sandbox?.life.film.ambushFrame(agent, worldDt, tick);
+      this.sandbox?.life.film.ambushEscapeFrame(agent, worldDt, tick);
       this.sandbox?.life.film.matrixEscapeAction(agent, tick);
       this.sandbox?.life.film.theOneAction(agent, tick);
       this.sandbox?.life.film.reloaded.action(agent, tick);
