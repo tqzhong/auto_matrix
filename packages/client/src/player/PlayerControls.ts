@@ -329,7 +329,7 @@ export class PlayerControls {
       if (!event.repeat) this.consumedOfficeClimbKeys.delete(event.code);
       if (!this.consumedOfficeClimbKeys.has(event.code)) this.keys.add(event.code);
       if (!held && this.keys.has(event.code) && FREEWAY_DRIVE_KEYS.has(event.code)) this.movementYaw = this.yaw;
-      if (!held && this.keys.has(event.code)) this.sendFreewayDriveInput(event.code);
+      if (!held && this.keys.has(event.code)) { this.sendFreewayDriveInput(event.code); this.sendAmbushWalkInput(event.code); }
     }
     if (!event.repeat) {
       if (event.code === 'Space') {
@@ -413,11 +413,17 @@ export class PlayerControls {
       || !this.motion.freewayRide && this.motion.freewayPickup?.phase !== 'merging') return;
     this.send(this.input(false)); this.lastSent = performance.now();
   }
+  private sendAmbushWalkInput(code: string): void {
+    if (!HELD_INPUT_KEYS.has(code) || code === 'KeyG' || !this.id || !this.enabled
+      || this.authoritative?.currentLocation !== 'film_ambush_house' || this.performing || this.ride || this.climbing) return;
+    // A resumed server can accept walking before its running snapshot is rendered.
+    this.send(this.input(false)); this.lastSent = performance.now();
+  }
   private keyUp = (event: KeyboardEvent): void => {
     const released = this.keys.delete(event.code);
     this.consumedOfficeClimbKeys.delete(event.code);
     if (event.code === 'KeyT') this.firing = false;
-    if (released) this.sendFreewayDriveInput(event.code);
+    if (released) { this.sendFreewayDriveInput(event.code); this.sendAmbushWalkInput(event.code); }
     // A held interaction must stop even when the next render frame takes a long time.
     if (event.code === 'KeyG' && released && this.id && this.enabled && this.running) this.send(this.input(false));
   };
