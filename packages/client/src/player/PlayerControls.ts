@@ -328,6 +328,7 @@ export class PlayerControls {
       const held = this.keys.has(event.code);
       if (!event.repeat) this.consumedOfficeClimbKeys.delete(event.code);
       if (!this.consumedOfficeClimbKeys.has(event.code)) this.keys.add(event.code);
+      if (!held && this.keys.has(event.code) && FREEWAY_DRIVE_KEYS.has(event.code)) this.movementYaw = this.yaw;
       if (!held && this.keys.has(event.code)) this.sendFreewayDriveInput(event.code);
     }
     if (!event.repeat) {

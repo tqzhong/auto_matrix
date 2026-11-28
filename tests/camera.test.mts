@@ -3255,6 +3255,18 @@ test('Lafayette close follow keeps the lens in the room and the route visible be
   } } finally { renderer.dispose(); }
 });
 
+for (const view of ['third-person', 'first-person']) for (const [key, turn] of [['KeyA', Math.PI / 2], ['KeyD', -Math.PI / 2], ['KeyS', Math.PI]] as const) {
+  test(`${view} fresh ${key} between render frames uses the followed view`, t => {
+    const game = setup(t); if (view === 'first-person') game.key('KeyV');
+    game.key(key); game.step(2);
+    const expected = game.yaw() + turn;
+    game.key(key, false); game.key(key); game.step(.1);
+    const input = game.sent.at(-1)!;
+    assert.ok(Math.abs(angle(Math.atan2(input.x, input.z), expected)) < .001,
+      'a released and pressed direction must rebase even when no neutral render frame occurs');
+  });
+}
+
 for (const view of ['third-person', 'first-person']) for (const dt of [1 / 30, 1 / 60]) {
   test(`${view} wall sliding keeps the intended walking view at ${Math.round(1 / dt)} fps`, t => {
     const heading = -2.7, game = setup(t, heading), center = FILM_SETS.film_lafayette.center;
