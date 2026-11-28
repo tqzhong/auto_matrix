@@ -1326,9 +1326,12 @@ for (const checkpoint of ['ground', 'pit'] as const) {
     const observer = await controls(t, server);
     for (const [sender, type, data] of [[client, 'sandbox_action', { kind: 'life', target: 'film:act' }],
       [client, 'sandbox_action', { kind: 'use', target: 'medkit' }], [client, 'player_action', { kind: 'attack' }],
+      [client, 'player_action', { kind: 'ability' }], [client, 'player_action', { kind: 'ability2' }],
       [client, 'sandbox_action', { kind: 'interact', target: 'film:retry' }], [observer, 'sandbox_action', { kind: 'life', target: 'film:retry' }]] as const) {
       const marker = sender.messages.length;
       const unchanged = await sender.command(type, data, () => sender.messages.slice(marker).some(message => message.type === 'notification'));
+      if (type === 'player_action') assert.ok(sender.messages.slice(marker).some(message => message.type === 'notification'
+        && /世界已暂停，请先继续时间/.test((message.data as { message: string }).message)), 'the authoritative pause gate must reject combat, rather than relying on a later story lock');
       assert.deepEqual(unchanged.sandbox, after.sandbox, `${type} ${data.kind} cannot bypass pause or ownership`);
       assert.deepEqual(unchanged.agents, after.agents); assert.equal(unchanged.simulation!.tick, after.simulation!.tick);
     }

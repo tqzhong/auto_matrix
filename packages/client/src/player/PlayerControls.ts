@@ -344,7 +344,10 @@ export class PlayerControls {
       if (event.code === 'KeyF') this.triggerCombat('attack');
       if (event.code === 'KeyH') this.onHUD?.();
       if (event.code === 'KeyX') this.triggerCombat('dodge');
-      if (['KeyQ', 'KeyC'].includes(event.code) && !this.motion.officeCustody && this.running && this.authoritative?.status === 'alive') {
+      // Like old-building walking, a skill may follow resume before its snapshot.
+      // The server rejects action requests while the world is actually paused.
+      if (['KeyQ', 'KeyC'].includes(event.code) && !this.motion.officeCustody
+        && (this.running || this.authoritative?.currentLocation === 'film_ambush_house') && this.authoritative?.status === 'alive') {
         this.send(this.input(false)); this.action(event.code === 'KeyQ' ? 'ability' : event.code === 'KeyC' ? 'ability2' : 'dodge');
       }
       if (event.code === 'KeyT' && this.firearm) { this.firing = true; this.requestShot(); }

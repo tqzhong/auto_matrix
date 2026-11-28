@@ -19,13 +19,13 @@ function setup(t: test.TestContext) {
   const world = new WorldState(); new AgentManager(world).initializeAllAgents(); const actor = world.agents.get('neo')!;
   Object.assign(actor, { currentLocation: 'film_ambush_house', position: filmPosition('film_ambush_house', 5.5, 31.8), rotation: Math.PI, isInMatrix: true,
     currentAction: { type: 'idle', parameters: { resolved: true, player: true }, startedAt: 0, duration: 1e9, progress: 0 } });
-  const sent: PlayerInput[] = [], group = new THREE.Group(); group.add(new THREE.Group());
-  const controls = new PlayerControls(canvas as unknown as HTMLCanvasElement, new THREE.PerspectiveCamera(), input => sent.push(input), () => {});
+  const sent: PlayerInput[] = [], actions: string[] = [], group = new THREE.Group(); group.add(new THREE.Group());
+  const controls = new PlayerControls(canvas as unknown as HTMLCanvasElement, new THREE.PerspectiveCamera(), input => sent.push(input), action => actions.push(action));
   controls.possess(actor); controls.update(0, actor, group, true); sent.length = 0;
   t.after(() => { controls.dispose(); ['window', 'document'].forEach((key, i) => {
     if (previous[i]) Object.defineProperty(globalThis, key, previous[i]!); else Reflect.deleteProperty(globalThis, key);
   }); });
-  return { controls, actor, world, sent,
+  return { controls, actor, world, sent, actions,
     key(code: string, down = true, repeat = false) { window.dispatchEvent(Object.assign(new Event(down ? 'keydown' : 'keyup'), { code, repeat })); },
     time(value: number) { now = value; }, step(running = true) { controls.update(.02, actor, group, running); } };
 }
@@ -85,4 +85,23 @@ test('ambush edge sending excludes menus, locked motion, interactions and other 
   game.controls.performing = false; game.key('KeyG'); assert.equal(game.sent.length, 0); game.key('KeyG', false);
   game.sent.length = 0; game.actor.currentLocation = 'times_square';
   game.key('KeyW'); game.key('KeyW', false); assert.equal(game.sent.length, 0);
+});
+
+for (const [code, action] of [['KeyQ', 'ability'], ['KeyC', 'ability2']] as const) test(`ambush ${code} reaches the server before a resumed snapshot is rendered`, t => {
+  const game = setup(t); game.step(false); game.sent.length = 0;
+  game.key(code);
+  assert.deepEqual(game.actions, [action], 'the server has resumed even though the last rendered view still says paused');
+  assert.equal(game.sent.length, 1, 'send the current aim and movement with the skill request');
+  game.key(code, true, true); game.key(code, false);
+  assert.deepEqual(game.actions, [action], 'holding the skill key cannot cast repeatedly');
+});
+
+test('ambush paused-view skill requests still exclude menus, dead roles and other locations', t => {
+  const game = setup(t); game.step(false);
+  game.actor.currentLocation = 'times_square'; game.key('KeyQ'); game.key('KeyQ', false);
+  assert.deepEqual(game.actions, []);
+  game.actor.currentLocation = 'film_ambush_house'; game.controls.setEnabled(false);
+  game.key('KeyQ'); game.key('KeyQ', false); assert.deepEqual(game.actions, []);
+  game.controls.setEnabled(true); game.actor.status = 'dead';
+  game.key('KeyQ'); game.key('KeyQ', false); assert.deepEqual(game.actions, []);
 });
