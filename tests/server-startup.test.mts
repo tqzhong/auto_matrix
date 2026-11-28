@@ -1226,6 +1226,38 @@ test('a paused world keeps its clock, selected speed and story across a server r
   next.socket.disconnect(); await restored.stop();
 });
 
+test('pause toggles use the current server state while world acknowledgements are withheld', { timeout: 30000 }, async t => {
+  const f = await fixture(t); f.checkpoint.simulation = { running: false, speed: 1 };
+  await writeFile(f.file, JSON.stringify(f.checkpoint));
+  const server = start(t, f.directory, 'normal'); await server.waitFor('STARTUP_LISTENING');
+  const address = JSON.parse(server.output().match(/STARTUP_LISTENING (\{[^\n]+\})/)![1]), base = `http://127.0.0.1:${address.port}`;
+  const socket = io(base, { autoConnect: false, transports: ['websocket'], auth: { stateAcknowledgements: true } });
+  t.after(() => socket.disconnect());
+  const packets: ServerMessage[] = [];
+  // Deliberately withhold the first state receipt, as when rendering blocks application.
+  socket.on('message', message => packets.push(message));
+  await new Promise<void>((resolve, reject) => { socket.once('connect', resolve); socket.once('connect_error', reject); socket.connect(); });
+  const flush = () => new Promise<void>((resolve, reject) => socket.timeout(3000).emit('session_ping', (error: Error | null) => error ? reject(error) : resolve()));
+  await flush();
+  socket.emit('message', { type: 'toggle_pause', data: {} }); await flush();
+  assert.equal((await (await fetch(`${base}/api/world`)).json()).simulation.running, true, 'the first toolbar toggle must resume without a delivered update');
+  socket.emit('message', { type: 'toggle_pause', data: {} }); await flush();
+  const paused = await (await fetch(`${base}/api/world`)).json() as WorldStateFull;
+  assert.equal(paused.simulation!.running, false, 'the second toolbar toggle must pause instead of resuming again');
+  assert.equal(packets.filter(message => message.type === 'world_state_full' || message.type === 'world_state_delta').length, 1);
+  const deadline = Date.now() + 5000;
+  while (JSON.parse(await readFile(f.file, 'utf8')).simulation.running !== false) {
+    assert.ok(Date.now() < deadline, 'the toggle pause must reach the saved checkpoint'); await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  socket.disconnect(); await server.stop();
+  const restored = start(t, f.directory, 'normal'); await restored.waitFor('STARTUP_LISTENING');
+  const next = await controls(t, restored), saved = await next.world();
+  assert.equal(saved.simulation!.running, false); assert.equal(saved.simulation!.tick, paused.simulation!.tick);
+  assert.deepEqual(saved.sandbox!.neoLife, paused.sandbox!.neoLife);
+  assert.equal(saved.agents.neo.health, paused.agents.neo.health); assert.equal(saved.agents.mouse.status, 'dead');
+  await restored.stop();
+});
+
 test('a running world restarts running at its selected speed instead of being saved as paused by shutdown', { timeout: 30000 }, async t => {
   const f = await fixture(t), server = start(t, f.directory, 'normal'); await server.waitFor('STARTUP_LISTENING');
   const client = await controls(t, server);

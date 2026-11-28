@@ -212,6 +212,10 @@ export class SocketClient {
     this.send('set_speed', { speed });
   }
 
+  togglePause(): void {
+    this.send('toggle_pause');
+  }
+
   pause(): void {
     this.send('pause');
   }

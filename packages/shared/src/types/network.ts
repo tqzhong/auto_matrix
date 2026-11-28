@@ -98,6 +98,7 @@ export type ClientMessageType =
   | 'focus_agent'
   | 'inspect_agent'
   | 'set_speed'
+  | 'toggle_pause'
   | 'pause'
   | 'resume'
   | 'teleport_camera'

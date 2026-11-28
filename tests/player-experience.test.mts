@@ -30,6 +30,22 @@ test('paused and offline play show distinct actionable notices, including during
   assert.equal(element('#enter-world').disabled, false);
 });
 
+test('the continue notice requests resume while repeated toolbar clicks request toggles', t => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  let clicked!: (event: any) => void;
+  const root = { id: '', innerHTML: '', addEventListener(type: string, listener: typeof clicked) { if (type === 'click') clicked = listener; },
+    querySelector() { return { addEventListener() {} }; } };
+  Object.assign(globalThis, { document: { createElement: () => root, body: { appendChild() {}, classList: { add() {} } }, addEventListener() {} } });
+  t.after(() => { if (previous) Object.defineProperty(globalThis, 'document', previous); else Reflect.deleteProperty(globalThis, 'document'); });
+  const requests: (boolean | undefined)[] = [];
+  const ui = new PlayerExperience({ play() {}, observe() {}, menu() {}, resume() {}, pause: (resumeOnly?: boolean) => { requests.push(resumeOnly); },
+    reconnect() {}, inspect() {}, skill() {}, sound() {}, graphics() {} });
+  Object.assign(ui, { worldRunning: false });
+  const click = (id: string) => clicked({ target: { closest: () => ({ id, dataset: {} }) } });
+  click('session-continue'); click('game-pause'); click('game-pause');
+  assert.deepEqual(requests, [true, undefined, undefined], 'stale displayed state cannot turn an explicit continue into a toggle');
+});
+
 test('landing resumes the saved story actor instead of an unrelated browser-local character', () => {
   assert.equal(savedEntryCharacter('morpheus', 'tank', false), 'tank');
   assert.equal(savedEntryCharacter('neo', 'morpheus', false), 'morpheus');

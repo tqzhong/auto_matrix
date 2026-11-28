@@ -65,6 +65,15 @@ test('a standby connection stays connecting until the handed-over world arrives'
   await waitFor(() => game.health.at(-1) === 'ready');
 });
 
+test('pause toggles do not depend on an applied snapshot and explicit resume stays idempotent', async t => {
+  const game = await setup(t, true, true);
+  await waitFor(() => game.client.isConnected);
+  game.client.togglePause(); game.client.togglePause(); game.client.resume();
+  await waitFor(() => game.messages.length === 3);
+  assert.deepEqual(game.messages.map(message => message.type), ['toggle_pause', 'toggle_pause', 'resume']);
+  assert.equal(game.snapshots(), 0, 'no world acknowledgement is needed to send the second toggle');
+});
+
 test('connected transport is not reported ready until a server round trip succeeds', async t => {
   const game = await setup(t);
   await waitFor(() => game.health.includes('ready'));

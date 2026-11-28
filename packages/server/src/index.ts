@@ -194,7 +194,8 @@ sockets.getIO().on('connection', async socket => {
   socket.on('message', (message: unknown) => {
     if (!acceptingPlayers) return;
     if (!message || typeof message !== 'object') return;
-    const { type, data } = message as { type?: string; data?: { speed?: number; kind?: string; agentId?: string; target?: string; takeover?: boolean } };
+    const { type: requestedType, data } = message as { type?: string; data?: { speed?: number; kind?: string; agentId?: string; target?: string; takeover?: boolean } };
+    const type = requestedType === 'toggle_pause' ? (simLoop.isRunning() ? 'pause' : 'resume') : requestedType;
     if (type === 'play_as' && typeof data?.agentId === 'string') {
       const requested = data.agentId === 'neo' && sandbox.state.neoLife?.journey ? sandbox.state.neoLife.journey.actor : data.agentId;
       const result = players.possess(socket.id, requested, simLoop.getTick(), data.takeover === true);

@@ -29,7 +29,7 @@ export interface PlayerExperienceActions {
   observe: () => void;
   menu: (open: boolean) => void;
   resume: () => void;
-  pause: () => void;
+  pause: (resumeOnly?: boolean) => void;
   reconnect: () => void;
   inspect: (id: string) => void;
   skill: (kind: string) => void;
@@ -109,7 +109,7 @@ export class PlayerExperience {
       if (button.id === 'game-graphics' || button.id === 'landing-graphics') this.actions.graphics();
       if (button.id === 'game-pause') this.actions.pause();
       if (button.id === 'session-reconnect') this.actions.reconnect();
-      if (button.id === 'session-continue' && !this.worldRunning) this.actions.pause();
+      if (button.id === 'session-continue' && !this.worldRunning) this.actions.pause(true);
       if (button.id === 'inspect-character' || button.id === 'game-inspect') this.actions.inspect(this.controlled ?? this.chosen);
     });
     this.el<HTMLInputElement>('character-search').addEventListener('input', event => { this.search = (event.target as HTMLInputElement).value.toLowerCase(); this.renderRoster(); });

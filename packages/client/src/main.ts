@@ -90,7 +90,7 @@ const ui = new ObserverUI(overlay, {
   play: () => playerUI.openRoster(),
   pause: () => {
     if (!socket.isConnected || !simulation) return;
-    simulation.running ? socket.pause() : socket.resume();
+    socket.togglePause();
   },
   speed: value => socket.setSpeed(value),
   agent: selectAgent,
@@ -244,7 +244,7 @@ const playerUI = new PlayerExperience({
   },
   menu: open => { if (open) sandboxUI.close(); controls.setEnabled(!open); engine.audio.setReading('roster', open); },
   resume: () => controls.lockPointer(),
-  pause: () => { if (simulation) simulation.running ? socket.pause() : socket.resume(); },
+  pause: resumeOnly => { if (simulation) resumeOnly ? socket.resume() : socket.togglePause(); },
   reconnect: () => socket.reconnect(),
   inspect: id => {
     controls.setEnabled(false); engine.suspended = true; engine.audio.setReading('inspect', true);
@@ -295,7 +295,7 @@ engine.renderer.domElement.addEventListener('pointerup', event => {
 window.addEventListener('keydown', event => {
   if (controls.id) return;
   if ((event.target as HTMLElement).matches('input, textarea, button')) return;
-  if (event.code === 'Space') { event.preventDefault(); if (simulation) simulation.running ? socket.pause() : socket.resume(); }
+  if (event.code === 'Space') { event.preventDefault(); if (simulation) socket.togglePause(); }
 });
 
 const uiTimer = window.setInterval(() => {
