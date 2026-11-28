@@ -21,9 +21,45 @@ import { morningRoot, morningText, morningWakePose, type MorningRoutine } from '
 import { wakeCallRoot, wakeCallText, type WakeCall } from '@auto_matrix/shared';
 import { APARTMENT, apartmentText, type ApartmentContact } from '@auto_matrix/shared';
 import { clubRoot, clubText, type ClubEncounter } from '@auto_matrix/shared';
+import { newBathroomFight, bathroomFightText } from '@auto_matrix/shared';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const fingerprint = (data: string) => createHash('sha256').update(data).digest('hex');
+
+for (const phase of ['windup', 'opening'] as const) {
+  test(`bathroom ${phase} publishes its live prompt with both fighters before the slow world tick`, { timeout: 30000 }, async t => {
+    const f = await fixture(t, 'm1_bathroom'), journey = f.checkpoint.sandbox.neoLife.journey;
+    const fight = { ...newBathroomFight(), phase, elapsed: phase === 'windup' ? .4 : .1, held: 4, evaded: phase === 'opening' };
+    journey.betrayal = { kind: 'bathroom', phase: 'defending', elapsed: 5, attempt: 0, repels: 0, rescued: 0, fight };
+    journey.lastText = bathroomFightText(fight);
+    f.checkpoint.simulation = { running: false, speed: 1 }; await writeFile(f.file, JSON.stringify(f.checkpoint));
+    const server = start(t, f.directory, 'normal'); await server.waitFor('STARTUP_LISTENING'); const client = await controls(t, server);
+    await client.command('play_as', { agentId: 'morpheus' }, state => Boolean(state.agents.morpheus.controller));
+    const marker = client.messages.length;
+    await client.command('resume', {}, state => state.simulation!.running);
+    await new Promise(resolve => setTimeout(resolve, 250));
+    const packets = client.messages.slice(marker);
+    await client.command('pause', {}, state => !state.simulation!.running);
+    const frames = packets.filter(message => message.type === 'world_state_delta')
+      .map(message => message.data as Partial<WorldStateFull>)
+      .filter(delta => delta.sandbox?.neoLife?.journey?.betrayal?.fight?.phase === phase
+        && delta.sandbox.neoLife.journey.betrayal.fight.elapsed > fight.elapsed);
+    assert.ok(new Set(frames.map(delta => delta.sandbox!.neoLife!.journey!.betrayal!.fight!.elapsed)).size >= 3,
+      'the HUD must receive the changing counter clock between slow story ticks');
+    for (const delta of frames) {
+      const live = delta.sandbox!.neoLife!.journey!;
+      assert.equal(live.lastText, bathroomFightText(live.betrayal!.fight!));
+      for (const role of ['morpheus', 'smith']) {
+        const gesture = delta.agents?.[role]?.currentAction?.parameters.bathroom as { phase: string; elapsed: number } | undefined;
+        assert.equal(gesture?.phase, phase, `${role} must accompany the prompt`);
+        assert.equal(gesture?.elapsed, live.betrayal!.fight!.elapsed, `${role} must use the same saved seconds`);
+      }
+      for (const role of ['neo', 'trinity', 'apoc', 'switch', 'cypher']) assert.ok(delta.agents?.[role], `${role} must accompany the retreat clock`);
+    }
+    assert.equal((await client.world()).simulation!.tick, f.checkpoint.tick, 'this coverage must not rely on a slow world tick');
+    await server.stop();
+  });
+}
 
 test('a paused moving garage checkpoint keeps Trinity’s driving action tick on startup', { timeout: 30000 }, async t => {
   const f = await fixture(t, 'm2_garage'), journey = f.checkpoint.sandbox.neoLife.journey, actor = f.checkpoint.agents.trinity;

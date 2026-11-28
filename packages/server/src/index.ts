@@ -329,6 +329,10 @@ const playerTimer = setInterval(() => {
     const crew = [...world.agents.entries()].filter(([id]) => id === current.actor || ['neo', 'morpheus', 'switch', 'apoc', 'trinity', 'cypher', 'mouse'].includes(id));
     sockets.broadcastDelta({ agents: Object.fromEntries(crew), dirtyChunks: {}, events: [], sandbox: sandbox.state }, simLoop.getTick()); return;
   }
+  if (current?.scene === 'm1_bathroom' && !current.visiting && current.betrayal?.fight && (world.agents.get(current.actor)?.controller || simLoop.isRunning())) {
+    const crew = [...world.agents.entries()].filter(([id]) => ['morpheus', 'smith', 'neo', 'trinity', 'apoc', 'switch', 'cypher'].includes(id));
+    sockets.broadcastDelta({ agents: Object.fromEntries(crew), dirtyChunks: {}, events: [], sandbox: sandbox.state }, simLoop.getTick()); return;
+  }
   if (current && ['m3_family', 'm3_trainman'].includes(current.scene) && !current.visiting && (world.agents.get(current.actor)?.controller || simLoop.isRunning())) {
     const crew = [...world.agents.entries()].filter(([id]) => ['neo', 'rama_kandra', 'kamala', 'sati', 'trainman'].includes(id));
     sockets.broadcastDelta({ agents: Object.fromEntries(crew), dirtyChunks: {}, events: [], sandbox: sandbox.state }, simLoop.getTick());
