@@ -1762,6 +1762,29 @@ test('the Construct waits for Neo to load racks, saves the selected physical loa
   assert.equal(h.world.agents.get('citizen_12')!.rotation, 0, 'the guard faces the approaching players');
 });
 
+for (const sceneId of ['m1_smith_question', 'm1_bullet_dodge', 'm1_helicopter', 'm1_rooftop_rescue'] as const) {
+  test(`the government rescue handoff into ${sceneId} preserves existing wounds`, () => {
+    const h = setup(); h.command('continue'); const state = h.sandbox.life.film.state!;
+    const scene = FILM_SCENE_BY_ID[sceneId], previous = FILM_SCENES[FILM_SCENES.indexOf(scene) - 1];
+    Object.assign(state, { scene: previous.id, actor: previous.actor, step: previous.steps.length,
+      completed: [previous.id], checkpoint: filmEntry(previous) });
+    h.players.release('film-player', h.tick()); h.players.possess('film-player', previous.actor, h.tick());
+    h.actor().currentLocation = previous.set; h.actor().isInMatrix = true;
+    h.actor().position = { ...state.checkpoint };
+    h.world.agents.get('morpheus')!.health = 39.25; h.world.agents.get('neo')!.health = 87.95;
+    const incoming = h.world.agents.get(scene.actor)!;
+    const health = incoming.health; h.world.agents.get('tank')!.health = 40;
+
+    h.command('next');
+    assert.equal(state.scene, sceneId);
+    assert.equal(h.actor().id, scene.actor);
+    assert.equal(incoming.health, health, 'a scene transition without treatment cannot heal the captured prisoner or rescuers');
+    assert.equal(h.world.agents.get('morpheus')!.health, 39.25);
+    assert.equal(h.world.agents.get('neo')!.health, 87.95);
+    assert.equal(h.world.agents.get('tank')!.health, 40);
+  });
+}
+
 test('legacy rescue checkpoints migrate to a non-replaying rifle loadout', () => {
   const h = setup(); h.command('continue'); const state = h.sandbox.life.film.state!; const scene = FILM_SCENE_BY_ID.m1_guns;
   Object.assign(state, { scene: scene.id, actor: 'neo', step: 1, rescue: undefined, checkpoint: filmStepPosition(scene, scene.steps[1]) });

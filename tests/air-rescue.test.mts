@@ -21,7 +21,9 @@ import { SandboxSystem } from '../packages/server/src/player/SandboxSystem.js';
 import { PlayerController } from '../packages/server/src/player/PlayerController.js';
 import type { ConversationEngine } from '../packages/server/src/agents/ConversationEngine.js';
 import type { ActionExecutor } from '../packages/server/src/agents/ActionExecutor.js';
-import type { WorldDynamics } from '../packages/server/src/story/WorldDynamics.js';
+import { WorldDynamics } from '../packages/server/src/story/WorldDynamics.js';
+import { MemoryManager } from '../packages/server/src/memory/MemoryManager.js';
+import { RelationshipGraph } from '../packages/server/src/agents/RelationshipGraph.js';
 
 function setup(sceneId: 'm1_helicopter' | 'm1_rooftop_rescue') {
   const world = new WorldState(); new AgentManager(world).initializeAllAgents();
@@ -50,6 +52,24 @@ function setup(sceneId: 'm1_helicopter' | 'm1_rooftop_rescue') {
     }
   };
   return { world, sandbox, players, actor: neo, scene, command, frames, impacts, tick: () => tick };
+}
+
+for (const sceneId of ['m1_helicopter', 'm1_rooftop_rescue'] as const) {
+  test(`staged air rescue in ${sceneId} cannot heal the injured crew as resting`, () => {
+    const h = setup(sceneId), dynamics = new WorldDynamics(h.world, new MemoryManager(), new RelationshipGraph(), () => {});
+    dynamics.neoStory = true;
+    const health = { neo: 72, trinity: 64, morpheus: 39.25 };
+    for (const [id, value] of Object.entries(health)) {
+      const actor = h.world.agents.get(id)!; actor.health = value; actor.mind!.stress = 0;
+    }
+    const frames = () => {
+      for (let i = 0; i < 10; i++) { h.frames(.1, true); dynamics.tick(h.tick(), h.sandbox.life.film.state!); }
+      for (const [id, value] of Object.entries(health)) assert.equal(h.world.agents.get(id)!.health, value, `${id} keeps the existing wound`);
+    };
+    frames();
+    h.sandbox.restore(structuredClone(h.sandbox.state)); frames();
+    h.command('act'); frames();
+  });
 }
 
 test('Neo actively suppresses the office and catches Morpheus through a saved leap window', () => {

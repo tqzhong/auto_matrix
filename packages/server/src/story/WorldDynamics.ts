@@ -46,7 +46,7 @@ export class WorldDynamics {
       const injuredParticipant = injuryScene && (agent.id === injuryScene.actor
         || agent.currentLocation === injuryScene.set && injuryScene.cast.includes(agent.id));
       if (resting && mind.stress < 20 && !jumpInjury && !tendingNeo && !helRescuer && !reuniting && !oracleGuest && !injuredParticipant && agent.id !== rooftopInjuredActor && agent.id !== meetingFighter && !action.parameters.crosscut && !action.parameters.rescue
-        && !action.parameters.government && !action.parameters.sourcePortal && !action.parameters.helGarage)
+        && !action.parameters.government && !action.parameters.airRescue && !action.parameters.sourcePortal && !action.parameters.helGarage)
         agent.health = Math.min(agent.maxHealth, agent.health + 0.15);
       const destination = agent.currentAction?.parameters.location as string | undefined;
       if (destination && !agent.targetPosition && agent.currentAction?.parameters.resolved && agent.currentLocation !== destination) {
