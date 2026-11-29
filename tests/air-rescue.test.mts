@@ -138,6 +138,38 @@ test('acknowledging the same-actor retry preserves held G and newer input sequen
   assert.equal(sent.at(-1)!.focus, false);
 });
 
+for (const running of [true, false]) {
+  test(`air rescue sends held G before another render frame with client running=${running}`, t => {
+    const h = setup('m1_helicopter'); h.command('act'); h.frames(AIR_RESCUE.office.approach + .5);
+    h.players.release('air-player', h.tick()); h.players.possess('air-player', 'neo', h.tick());
+    class InputTarget extends EventTarget { matches() { return false; } }
+    const window = new InputTarget(), canvas = new InputTarget();
+    const document = Object.assign(new InputTarget(), { pointerLockElement: null, hidden: false });
+    const previous = ['window', 'document'].map(key => Object.getOwnPropertyDescriptor(globalThis, key));
+    Object.assign(globalThis, { window, document });
+    const sent: PlayerInput[] = [], group = new THREE.Group();
+    const controls = new PlayerControls(canvas as unknown as HTMLCanvasElement, new THREE.PerspectiveCamera(), input => {
+      sent.push(input); h.players.receiveInput('air-player', input);
+    }, () => {});
+    t.after(() => { controls.dispose(); ['window', 'document'].forEach((key, i) => {
+      if (previous[i]) Object.defineProperty(globalThis, key, previous[i]!); else Reflect.deleteProperty(globalThis, key);
+    }); });
+    controls.possess(h.actor); controls.update(.1, h.actor, group, running); sent.length = 0;
+    const key = (type: string) => window.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), { code: 'KeyG', repeat: false }));
+    key('keydown');
+    assert.equal(sent.length, 1, 'the first held packet must not wait for rendering or a resumed-world snapshot');
+    assert.equal(sent[0].focus, true);
+    const encounter = h.sandbox.life.film.state!.airRescue!, elapsed = encounter.elapsed;
+    h.players.step(.1, false, h.tick() + 1); assert.equal(encounter.elapsed, elapsed, 'the server still freezes the action while actually paused');
+    h.players.step(.1, true, h.tick() + 2); assert.ok(encounter.suppression! > 0);
+    key('keyup'); assert.equal(sent.at(-1)!.focus, false, 'release must also arrive before rendering with a stale pause snapshot');
+    const suppression = encounter.suppression!; h.players.step(.1, true, h.tick() + 3);
+    assert.ok(encounter.suppression! < suppression, 'releasing G really stops the mounted gun');
+    controls.setEnabled(false); sent.length = 0; key('keydown');
+    assert.equal(sent.length, 0, 'opening a menu still disables held input');
+  });
+}
+
 test('roof rescue requires a held rope and two of three timed braces before Neo pulls Trinity up', () => {
   const h = setup('m1_rooftop_rescue'); const state = h.sandbox.life.film.state!;
   assert.match(h.command('act'), /绳索|Trinity/); h.frames(AIR_RESCUE.roof.impact + .2, true);

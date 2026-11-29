@@ -352,7 +352,12 @@ export class PlayerControls {
       }
       if (event.code === 'KeyT' && this.firearm) { this.firing = true; this.requestShot(); }
       if (event.code === 'KeyR') this.action(this.firearm ? 'reload' : 'travel');
-      if (event.code === 'KeyG') this.action('interact');
+      if (event.code === 'KeyG') {
+        if (this.authoritative?.status === 'alive' && this.authoritative.currentAction?.parameters.airRescue) {
+          this.send(this.input(false)); this.lastSent = performance.now();
+        }
+        this.action('interact');
+      }
       if (event.code === 'Digit1') this.action('medkit');
       if (event.code === 'Digit2') this.action('emp');
       if (event.code === 'Digit3') this.action('beacon');
@@ -428,7 +433,7 @@ export class PlayerControls {
     if (event.code === 'KeyT') this.firing = false;
     if (released) { this.sendFreewayDriveInput(event.code); this.sendAmbushWalkInput(event.code); }
     // A held interaction must stop even when the next render frame takes a long time.
-    if (event.code === 'KeyG' && released && this.id && this.enabled && this.running) this.send(this.input(false));
+    if (event.code === 'KeyG' && released && this.id && this.enabled && (this.running || this.authoritative?.currentAction?.parameters.airRescue)) this.send(this.input(false));
   };
   private blur = (): void => { this.keys.clear(); this.firing = false; this.dragging = false; this.dragPoint = undefined; this.localJump = false; this.networkJump = false; this.attackQueuedUntil = 0; if (this.id) this.send(this.input(false)); };
   private visibility = (): void => { if (document.hidden) this.blur(); };
@@ -617,7 +622,7 @@ export class PlayerControls {
       drive: this.ride || this.motion.truckHood || this.motion.freewayHandoff || this.motion.freewayPickup && ['mounted', 'launching', 'merging'].includes(this.motion.freewayPickup.phase) ? { throttle: this.enabled ? Math.max(0, forward) : 0, steer: this.enabled ? right : 0, brake: forward < 0 || !this.enabled,
         ...(this.motion.hammerPilot?.flight.maneuver ? { lift: this.enabled ? Number(this.keys.has('Space')) - Number(this.keys.has('KeyC')) : 0,
           roll: this.enabled ? Number(this.keys.has('KeyQ')) - Number(this.keys.has('KeyE')) : 0 } : {}) } : undefined,
-      climb: (this.climbing || upperDiggerLocked(this.motion.upperDigger) || dockReloadLocked(this.motion.dockReload) || this.motion.tvExit?.phase === 'emerging') && this.enabled ? forward : 0, focus: this.enabled && this.running && this.keys.has('KeyG'), sequence: ++this.sequence };
+      climb: (this.climbing || upperDiggerLocked(this.motion.upperDigger) || dockReloadLocked(this.motion.dockReload) || this.motion.tvExit?.phase === 'emerging') && this.enabled ? forward : 0, focus: this.enabled && (this.running || Boolean(this.authoritative?.status === 'alive' && this.authoritative.currentAction?.parameters.airRescue)) && this.keys.has('KeyG'), sequence: ++this.sequence };
   }
 
   update(delta: number, state: AgentState, group: THREE.Group, running: boolean, phoneExit = false, wellsElapsed?: number, wellsCurbside?: true): void {
